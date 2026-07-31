@@ -137,14 +137,15 @@ Step 4 → data-agent（LLM 扮演）提取三份 artifact:
           fulfillment_result.json（目标完成度）
           disambiguation_result.json（消歧义）
           extraction_result.json（本章新事物）
-       → chapter-commit（含 data-artifacts）
-       → 只刷新项目实际存在且已约定的投影文件
+       → 将三份 artifact 写入 .novel/tmp/
+       → chapter-commit --data-artifacts（把已提供的 artifact 记录进 commit）
+       → projections retry --chapter {章号}（重建脚本负责的摘要投影）
        → postcommit gate 校验（报告缺失项，不把空产物当成通过）
 
 Step 5 → 三段式 user-report 最终总结
 ```
 
-> **实现说明**：本 skill 描述的 context-agent / data-agent / reviewer / projection / postcommit gate 均由主线 LLM 直接执行，仓库脚本只提供项目初始化、状态/体检、chapter-commit、review-pipeline 和导出等辅助能力。独立 reviewer 不存在时，审查状态必须写成 `unverified`。
+> **实现说明**：context-agent、data-agent、reviewer 和 postcommit gate 仍由主线 LLM 或宿主 Agent 执行；仓库脚本负责初始化、状态/体检、artifact 记录、chapter-commit、review-pipeline、摘要 projection 和导出。脚本不会凭空生成 data-agent 事实，也不会声称已经刷新 index、memory、vector 等宿主专属投影。独立 reviewer 不存在时，审查状态必须写成 `unverified`。
 
 ## 里程碑提示（写完每章后自动触发）
 
@@ -203,7 +204,7 @@ python -X utf8 "${SCRIPTS_DIR}/reference_search.py" \
 - 审查缺失 → 重跑 Step 3
 - 写回失败 → 只重跑写回步骤
 - chapter-commit 未生成 → 重跑 commit
-- projection 失败 → 重跑 projection
+- projection 失败 → 执行 `python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" projections retry --chapter {章号}`；脚本会重建摘要并记录 projection log，宿主专属投影仍需由对应宿主处理
 
 ## 延申阅读
 
@@ -219,6 +220,7 @@ python -X utf8 "${SCRIPTS_DIR}/reference_search.py" \
 - 日更停靠与证据规则 → `references/workflow-daily.md`
 - 状态追踪最小写回 → `references/state-tracking.md`
 - 写后质量闸门 → `references/quality-checklist.md`
+- data-agent artifact 与 projection 边界 → `references/data-artifacts.md`
 ---
 
 ## 附录：情绪确认交互示例

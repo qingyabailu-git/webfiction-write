@@ -7,6 +7,11 @@ from datetime import datetime
 SCHEMA_VERSION = 1
 CHAPTER_NUMBER_RE = re.compile(r"第(\d+)")
 PROJECT_DIRS = ("设定集", "大纲", "正文", "追踪", "审查报告", "拆文库")
+DATA_ARTIFACT_NAMES = (
+    "fulfillment_result.json",
+    "disambiguation_result.json",
+    "extraction_result.json",
+)
 
 
 def chapter_number(path):
@@ -123,6 +128,157 @@ def save_state(r, s):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(s, ensure_ascii=False, indent=2), "utf-8")
 
+
+def markdown_to_plain_text(text):
+    """Remove common Markdown presentation markers while preserving prose."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = normalized.split("\n")
+    cleaned = []
+    in_frontmatter = False
+    in_fence = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if index == 0 and stripped == "---":
+            in_frontmatter = True
+            continue
+        if in_frontmatter:
+            if stripped == "---":
+                in_frontmatter = False
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            cleaned.append(line)
+            continue
+        if re.match(r"^\s{0,3}(?:[-*_]\s*){3,}$", line):
+            continue
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        line = re.sub(r"^\s*>\s?", "", line)
+        line = re.sub(r"^\s*(?:[-+*]|\d+[.)])\s+", "", line)
+        line = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
+        line = re.sub(r"<[^>\n]+>", "", line)
+        line = re.sub(r"(\*\*|__|~~|`)", "", line)
+        line = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"\1", line)
+        line = re.sub(r"(?<!_)_([^_\n]+)_(?!_)", r"\1", line)
+        cleaned.append(line.rstrip())
+    return "\n".join(cleaned).strip()
+
+
+def load_review_results(value):
+    """Load reviewer JSON from a file path or inline JSON.
+
+    Returns ``(payload, source, error)``. Invalid or empty results return a
+    falsey payload and an explanatory error so callers cannot mark a review as
+    verified merely because a path string was supplied.
+    """
+    if not value:
+        return None, None, None
+
+    source = "inline"
+    raw = value
+    try:
+        candidate = Path(value).expanduser()
+        if candidate.is_file():
+            source = "file:" + str(candidate)
+            raw = candidate.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        return None, source, "cannot read review results: " + str(exc)
+
+    try:
+        payload = json.loads(raw)
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return None, source, "invalid review results JSON: " + str(exc)
+
+    if not isinstance(payload, (dict, list)) or not payload:
+        return None, source, "review results must be a non-empty JSON object or array"
+    return payload, source, None
+
+
+def review_results_verified(payload):
+    """Return whether the reviewer explicitly supplied usable results."""
+    if not payload:
+        return False
+    if isinstance(payload, dict):
+        status = str(payload.get("status", "")).lower()
+        if status in {"incomplete", "failed", "unverified"}:
+            return False
+    return True
+
+
+def collect_data_artifacts(r, source=None):
+    """Read the three optional data-agent artifacts without inventing facts."""
+    base = Path(source).expanduser() if source else r / ".novel" / "tmp"
+    artifacts = {}
+    errors = []
+
+    if base.is_file():
+        try:
+            bundle = json.loads(base.read_text(encoding="utf-8"))
+            if not isinstance(bundle, dict):
+                errors.append("artifact bundle must be a JSON object")
+            else:
+                for name in DATA_ARTIFACT_NAMES:
+                    if name in bundle:
+                        artifacts[name] = bundle[name]
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            errors.append(str(base) + ": " + str(exc))
+    elif base.is_dir():
+        for name in DATA_ARTIFACT_NAMES:
+            path = base / name
+            if not path.exists():
+                continue
+            try:
+                artifacts[name] = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                errors.append(name + ": " + str(exc))
+    elif source:
+        errors.append("data-artifacts path not found: " + str(base))
+
+    if len(artifacts) == len(DATA_ARTIFACT_NAMES) and not errors:
+        status = "complete"
+    elif artifacts or errors:
+        status = "partial"
+    else:
+        status = "missing"
+    return status, artifacts, errors
+
+
+def project_chapter_summary(r, chapter, commit):
+    """Refresh the deterministic summary projection for one committed chapter."""
+    source_path = commit.get("source_path")
+    if not source_path:
+        raise ValueError("commit has no source_path")
+    root = r.resolve()
+    source = (r / source_path).resolve()
+    try:
+        source.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("commit source_path escapes project root") from exc
+    if not source.is_file():
+        raise FileNotFoundError(str(source))
+
+    body = markdown_to_plain_text(source.read_text(encoding="utf-8"))
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", body) if part.strip()]
+    summary = paragraphs[0] if paragraphs else ""
+    if len(summary) > 280:
+        summary = summary[:277].rstrip() + "..."
+
+    summary_dir = r / ".story-system" / "summaries"
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    summary_file = summary_dir / f"ch{int(chapter):04d}.md"
+    summary_file.write_text(
+        "# 第" + str(chapter) + "章摘要\n\n"
+        + "来源: " + source_path + "\n"
+        + "正文 SHA-256: " + str(commit.get("content_sha256") or "") + "\n\n"
+        + summary + "\n",
+        encoding="utf-8",
+    )
+    return summary_file
+
 def cmd_init(a):
     r = init_project(Path(a.project_root), a.title or "", a.author or "", a.genre or "")
     print(str(r))
@@ -166,12 +322,15 @@ def cmd_status(a):
     print("phase:", payload["phase"])
 
 def cmd_doctor(a):
+    output_json = getattr(a, "format", "text") == "json"
     r = find_project(Path(a.project_root))
     if not r:
-        print("no project")
-        return
+        if output_json:
+            print(json.dumps({"issues": ["project not found"], "ok": False, "chapters": 0}, ensure_ascii=False))
+        else:
+            print("no project")
+        return 1
     issues = []
-    output_json = getattr(a, "format", "text") == "json"
     try:
         state_file = r / ".novel" / "state.json"
         if state_file.exists():
@@ -250,9 +409,15 @@ def cmd_doctor(a):
                 print(i)
             if not issues:
                 print("project structure OK")
+        return 1 if issues else 0
     except Exception as e:
-        print("diagnose error: " + str(e))
-        print("tip: check if project path contains special characters")
+        message = "diagnose error: " + str(e)
+        if output_json:
+            print(json.dumps({"issues": [message], "ok": False, "chapters": 0}, ensure_ascii=False))
+        else:
+            print(message)
+            print("tip: check if project path contains special characters")
+        return 2
 
 def cmd_contract(a):
     r = find_project(Path(a.project_root))
@@ -266,7 +431,6 @@ def cmd_contract(a):
     for dirname in ("chapters", "volumes", "commits", "reviews", "summaries"):
         (d / dirname).mkdir(parents=True, exist_ok=True)
     current_version = int(s.get("versions", {}).get("baseline_version", 0) or 0)
-    baseline_version = max(1, current_version + 1)
     m = {
         "schema_version": 1,
         "route": {
@@ -274,9 +438,25 @@ def cmd_contract(a):
             "target_platform": pi.get("target_platform", "fanqie"),
         },
         "project": {"book_name": pi.get("book_name", ""), "author": pi.get("author", "")},
-        "versions": {"baseline_version": baseline_version},
     }
-    (d / "MASTER_SETTING.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
+    master_file = d / "MASTER_SETTING.json"
+    existing = {}
+    if master_file.exists():
+        try:
+            existing = json.loads(master_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            existing = {}
+    existing_version = int(existing.get("versions", {}).get("baseline_version", 0) or 0)
+    same_contract = (
+        isinstance(existing, dict)
+        and {k: existing.get(k) for k in ("schema_version", "route", "project")} == m
+    )
+    if same_contract:
+        baseline_version = max(1, current_version, existing_version)
+    else:
+        baseline_version = max(1, current_version + 1, existing_version + 1)
+    m["versions"] = {"baseline_version": baseline_version}
+    master_file.write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
     s.setdefault("versions", {})["baseline_version"] = baseline_version
     save_state(r, s)
     print("baseline done:", baseline_version)
@@ -286,7 +466,6 @@ def cmd_export(a):
     if not r:
         print("no project")
         return
-    td = r / "正文"
     chs = chapter_files(r)
     if not chs:
         print("no chapters")
@@ -309,13 +488,12 @@ def cmd_export(a):
         out_path = out_dir / (r.name + "_完本." + suffix)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    parts = [ch.read_text("utf-8") for ch in chs]
+    parts = [markdown_to_plain_text(ch.read_text("utf-8")) for ch in chs]
 
     if fmt == "fanqie":
         merged = []
-        for ch in chs:
+        for ch, body in zip(chs, parts):
             title = ch.stem
-            body = ch.read_text("utf-8").strip()
             if not title.startswith("第"):
                 title = "第" + title + "章"
             merged.append(title + "\n\n" + body + "\n\n\n")
@@ -324,9 +502,8 @@ def cmd_export(a):
         try:
             from docx import Document
             doc = Document()
-            for ch in chs:
+            for ch, body in zip(chs, parts):
                 title = ch.stem
-                body = ch.read_text("utf-8").strip()
                 doc.add_heading(title, level=1)
                 for para in body.split("\n"):
                     if para.strip():
@@ -367,6 +544,13 @@ def cmd_commit(a):
         "source_path": source_path,
         "content_sha256": content_hash,
     }
+    artifact_status, data_artifacts, artifact_errors = collect_data_artifacts(
+        r, getattr(a, "data_artifacts", None)
+    )
+    c["data_artifacts_status"] = artifact_status
+    c["data_artifacts"] = data_artifacts
+    if artifact_errors:
+        c["data_artifacts_errors"] = artifact_errors
     (d / f"chapter_{ch:04d}.commit.json").write_text(json.dumps(c, ensure_ascii=False, indent=2), "utf-8")
     st = load_state(r)
     progress = st.setdefault("progress", {})
@@ -384,21 +568,25 @@ def cmd_review(a):
         return
     rf = Path(a.report_file)
     rf.parent.mkdir(parents=True, exist_ok=True)
-    results = None
-    if a.review_results:
-        try:
-            results = json.loads(a.review_results)
-            if isinstance(results, str):
-                results = json.loads(results)
-        except Exception:
-            results = a.review_results
+    results, results_source, results_error = load_review_results(
+        getattr(a, "review_results", None)
+    )
+    results_verified = review_results_verified(results)
     report_lines = [
         "# 第 " + str(a.chapter) + " 章审查报告",
         "",
         "生成: " + datetime.now().strftime("%Y-%m-%d %H:%M"),
         ""
     ]
-    if results:
+    if results_error:
+        report_lines.extend([
+            "审查结果未加载，指标状态为 unverified。",
+            "",
+            "原因: " + results_error,
+            "",
+        ])
+        print("warning: " + results_error, file=sys.stderr)
+    elif results:
         if isinstance(results, dict):
             for k, v in results.items():
                 report_lines.append("## " + str(k))
@@ -430,6 +618,11 @@ def cmd_review(a):
         else:
             report_lines.append(str(results))
             report_lines.append("")
+        if not results_verified:
+            report_lines.extend([
+                "reviewer 结果声明未完成，指标状态为 unverified。",
+                "",
+            ])
     else:
         report_lines.append("由 reviewer agent 输出。")
     rf.write_text("\n".join(report_lines), "utf-8")
@@ -442,11 +635,72 @@ def cmd_review(a):
         metrics = {
             "chapter": int(a.chapter),
             "timestamp": datetime.now().isoformat(),
-            "status": "verified" if results else "unverified",
+            "status": "verified" if results_verified else "unverified",
             "results": results if isinstance(results, (dict, list)) else {},
         }
+        if results_source:
+            metrics["results_source"] = results_source
+        if results_error:
+            metrics["error"] = results_error
         mp.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), "utf-8")
         print("metrics saved:", mp)
+
+
+def cmd_projections(a):
+    r = find_project(Path(a.project_root))
+    if not r:
+        print("no project")
+        return 1
+    try:
+        chapter = int(a.chapter)
+    except (TypeError, ValueError):
+        print("invalid chapter number: " + str(a.chapter), file=sys.stderr)
+        return 1
+
+    commit_file = r / ".story-system" / "commits" / f"chapter_{chapter:04d}.commit.json"
+    if not commit_file.exists():
+        print("commit not found: " + str(commit_file), file=sys.stderr)
+        return 1
+    try:
+        commit = json.loads(commit_file.read_text(encoding="utf-8"))
+        action = getattr(a, "action", "status")
+        projection = commit.get("projection_status", {})
+        if action == "status":
+            payload = {
+                "chapter": chapter,
+                "projection_status": projection,
+                "summary_file": str(r / ".story-system" / "summaries" / f"ch{chapter:04d}.md"),
+            }
+            print(json.dumps(payload, ensure_ascii=False))
+            return 0 if projection.get("summary") == "done" else 1
+
+        summary_file = project_chapter_summary(r, chapter, commit)
+        projection = {
+            "state": "done",
+            "summary": "done",
+            "index": "skipped",
+            "memory": "skipped",
+            "vector": "skipped",
+        }
+        commit["projection_status"] = projection
+        commit["projection_updated_at"] = datetime.now().isoformat()
+        commit_file.write_text(json.dumps(commit, ensure_ascii=False, indent=2), "utf-8")
+        log_file = r / ".story-system" / "projection_log.jsonl"
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        with log_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "timestamp": datetime.now().isoformat(),
+                "chapter": chapter,
+                "action": action,
+                "content_sha256": commit.get("content_sha256"),
+                "projection_status": projection,
+            }, ensure_ascii=False) + "\n")
+        print("projection refreshed:", summary_file)
+        print("  model-managed projections: index=skipped, memory=skipped, vector=skipped")
+        return 0
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        print("projection error: " + str(exc), file=sys.stderr)
+        return 2
 
 def cmd_memory(a):
     r = find_project(Path(a.project_root))
@@ -554,6 +808,11 @@ def main():
     pe.set_defaults(func=cmd_export)
     p6 = s.add_parser("chapter-commit")
     p6.add_argument("--chapter", required=True)
+    p6.add_argument(
+        "--data-artifacts",
+        default=None,
+        help="data-agent JSON 文件或目录；默认读取 .novel/tmp/ 下的三份 artifact",
+    )
     p6.set_defaults(func=cmd_commit)
     p7 = s.add_parser("review-pipeline")
     p7.add_argument("--chapter", required=True)
@@ -562,6 +821,10 @@ def main():
     p7.add_argument("--metrics-out")
     p7.add_argument("--save-metrics", action="store_true")
     p7.set_defaults(func=cmd_review)
+    p9 = s.add_parser("projections")
+    p9.add_argument("action", choices=["status", "retry", "replay"], default="status")
+    p9.add_argument("--chapter", required=True)
+    p9.set_defaults(func=cmd_projections)
     p8 = s.add_parser("project-memory")
     p8.add_argument("action", choices=["add-pattern", "list-patterns", "search-pattern", "delete-pattern"],
                     help="add-pattern / list-patterns / search-pattern / delete-pattern")
@@ -573,7 +836,9 @@ def main():
     p8.set_defaults(func=cmd_memory)
     a = p.parse_args()
     if hasattr(a, "func"):
-        a.func(a)
+        result = a.func(a)
+        if isinstance(result, int):
+            sys.exit(result)
     else:
         p.print_help()
 

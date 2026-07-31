@@ -68,8 +68,9 @@ Step 4: 变更传播
 
 Step 5: 底本刷新
   → data-agent（LLM 扮演）重新提取本章事实
-  → chapter-commit 覆盖原 commit
-  → projection 五层全部刷新（LLM 直接更新对应文件）
+  → 将 artifact 写入 .novel/tmp/，再运行 chapter-commit --data-artifacts
+  → 运行 projections retry --chapter {章号} 刷新脚本负责的摘要投影
+  → index/memory/vector 等宿主专属投影由宿主按实际能力处理，并记录 skipped/未验证状态
 
 Step 6: 回填大纲
   → 将最终正文的结构化节点写回章纲
@@ -94,9 +95,8 @@ Step 6: 回填大纲
 
 ## 修改模式参考
 
-变更传播引擎依赖每章的摘要文件（.novel/summaries/ch{章号}.md）做快速过滤。
-Normal 和 Deep 模式下每章写完都会自动生成一句话摘要，确保变更传播始终可快速扫描。
-如遇极端情况摘要缺失，退化为逐章读正文判断（慢但可用）。
+变更传播引擎依赖每章的摘要文件（.story-system/summaries/ch{章号}.md）做快速过滤。
+运行 `projections retry --chapter {章号}` 后，仓库脚本会从正文重建摘要；如果摘要缺失，退化为逐章读正文判断（慢但可用）。
 写回规则与正文写作一致（只写确认的事实，跨章/跨卷先确认）。
 轻量 reviewer 同 fiction-review 的 reviewer schema，但只检查连续性问题维度。
 章节回滚的安全网由 git tag 提供，不依赖专用脚本。

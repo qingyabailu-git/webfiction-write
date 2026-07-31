@@ -2,7 +2,7 @@
 /**
  * 晋江文学城排行榜采集脚本
  *
- * 配合 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
+ * 配合外部 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
  * 采集策略：晋江 topten.php 页面为纯文本格式，频道名直接出现，
  * 书目以标题/作者交替行呈现（无特殊前缀）。文本解析提取结构化数据。
  * 注：收藏数/营养液/积分等核心指标仅在作品详情页（需逐条访问），
@@ -17,7 +17,7 @@
  *   node jjwxc-rank-scraper.js --type all             # 全部榜单
  *
  * 前置：
- *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
+ *   node {BROWSER_CDP_SKILL_DIR}/scripts/setup-cdp-chrome.js 9222
  */
 
 const fs = require("fs");
