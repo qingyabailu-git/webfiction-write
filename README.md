@@ -13,12 +13,13 @@
 用 AI 帮你写网文的工具包，从构思到完本一条龙。
 面向番茄小说等免费阅读平台。核心思路：**先想好每章要让读者有什么感受，再动笔写**。
 
-## v1.2.0 更新（2026-07-31）
+## v1.2.1 更新（2026-07-31）
 
 - 新增 `scripts/check_prose.py`：对正文执行编码、占位符、拒答话术、控制字符和常见工程泄漏检查；风格信号只作 advisory，不冒充文学审查。
-- `fiction.py` 初始化、状态、体检、底本契约、章节提交、审查指标和导出流程统一，旧 `project_info` 状态可迁移。
+- `fiction.py` 初始化、状态、体检、底本契约、章节提交、artifact、摘要投影、审查指标和导出流程统一，旧 `project_info` 状态可迁移。
 - 写作工作流增加日更停靠、单章默认、每轮最多三章、细纲不足阻断、写后证据等级和最小状态写回规则。
 - 修复导入、学习、导出、审查等 skill 的命令参数和虚假能力声明；清理已发现的控制字符。
+- 修复审查结果文件路径未读取、doctor 退出码误报、底本重复递增和 Markdown 标记混入导出的问题。
 
 当前版本重点是“可核验地交付”：独立 reviewer 未调用或返回不完整时，结果必须标记为 `unverified`。
 
@@ -184,7 +185,7 @@ export   → 写完导出全文
 └─ 审查报告/               # 系统审查后给你的建议
 ```
 
-`fiction.py` 实际提供：`init`、`where`、`project-status`、`doctor`、`init-contract`、`export`、`chapter-commit`、`review-pipeline` 和 `project-memory`。它不提供数据库 `index.db`、ZIP 归档、封面生成或独立 reviewer 服务；这些能力不能在完成报告中虚构。
+`fiction.py` 实际提供：`init`、`where`、`project-status`、`doctor`、`init-contract`、`export`、`chapter-commit`、`review-pipeline`、`projections` 和 `project-memory`。它不提供数据库 `index.db`、ZIP 归档、封面生成或独立 reviewer 服务；这些能力不能在完成报告中虚构。
 
 ## 许可证
 

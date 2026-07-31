@@ -2,7 +2,7 @@
 /**
  * 番茄小说排行榜采集脚本
  *
- * 配合 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
+ * 配合外部 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
  * 采集策略：从页面 __INITIAL_STATE__ 提取结构化数据，通过 fetch 获取真实标题。
  * 输出 Markdown 格式匹配 scan-output-format.md 规范。
  *
@@ -13,7 +13,7 @@
  *   node fanqie-rank-scraper.js --channel all                     # 全部采集
  *
  * 前置：
- *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
+ *   node {BROWSER_CDP_SKILL_DIR}/scripts/setup-cdp-chrome.js 9222
  */
 
 const fs = require("fs");

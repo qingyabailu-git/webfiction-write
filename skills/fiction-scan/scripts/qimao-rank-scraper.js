@@ -2,7 +2,7 @@
 /**
  * 七猫小说排行榜采集脚本
  *
- * 配合 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
+ * 配合外部 browser-cdp skill 使用。先启动 Chrome CDP 环境，再运行本脚本。
  * 采集策略：tab 切换男生榜/女生榜和榜单类型，滚动加载后从页面文本解析结构化数据。
  * 输出 Markdown 格式匹配 scan-output-format.md 规范。
  *
@@ -12,7 +12,7 @@
  *   node qimao-rank-scraper.js --channel all --type all         # 全部采集
  *
  * 前置：
- *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
+ *   node {BROWSER_CDP_SKILL_DIR}/scripts/setup-cdp-chrome.js 9222
  */
 
 const fs = require("fs");

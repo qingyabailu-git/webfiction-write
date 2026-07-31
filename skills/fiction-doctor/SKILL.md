@@ -32,6 +32,9 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" do
 # python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" doctor --chapter {N} --deep
 ```
 
+`doctor` 发现缺失或异常时会返回非零退出码；`--format json` 的 `ok: false` 与退出码保持一致，
+可直接接入 CI 或其他自动化检查。找不到项目也视为失败，不会默默返回成功。
+
 ## 输出方式
 
 报告包含：

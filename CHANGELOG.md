@@ -2,6 +2,20 @@
 
 本项目所有重要变更记录在此。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.2.1] - 2026-07-31
+
+### 修复
+- `review-pipeline` 正确读取 `--review-results` 指向的 JSON 文件；文件缺失、损坏或 reviewer 标记 incomplete 时保持 `unverified`。
+- `doctor` 在发现问题或找不到项目时返回非零退出码，JSON 输出可直接用于 CI。
+- `init-contract` 变为幂等；只有底本内容发生变化时才递增版本号。
+- `export` 去除常见 Markdown 展示标记，避免把标题、列表和链接语法带进纯文本。
+
+### 新增
+- `chapter-commit --data-artifacts` 记录 data-agent 已提供的三份 JSON artifact。
+- `projections status|retry|replay --chapter N` 重建摘要投影并写入 `projection_log.jsonl`；未实现的宿主专属投影明确标记为 `skipped`。
+- `fiction-review` 内置 review schema、通用 rubric、爽点/多线检查和阻断覆盖规则，并支持 reviewer 不可用时的 solo fallback。
+- 扫榜文档明确 `browser-cdp` 为外部可选依赖，并要求标记非实时数据来源。
+
 ## [v1.2.0] - 2026-07-31
 
 ### 新增

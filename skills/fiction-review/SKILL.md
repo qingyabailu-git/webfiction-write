@@ -20,14 +20,20 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 
 ### Step 2：加载审查参考
 
-按需加载：
-- 总是加载：核心约束、review-schema
-- 涉及爽点/钩子：cool-points-guide
-- 涉及多线交织：strand-weave-pattern
+本 skill 已随仓库提供可读取的参考文件，按需加载：
+- 总是加载：`skills/fiction-review/references/review-schema.md`、`quality-rubric.md`
+- 涉及爽点/钩子：`cool-points-guide.md`
+- 涉及多线交织：`strand-weave-pattern.md`
+- 需要处理阻断覆盖时：`blocking-override-guidelines.md`
+
+如果宿主把 skill 安装到全局目录，按当前 skill 目录解析上述相对路径；参考文件不可读时使用
+`quality-rubric.md` 中的规则摘要，不得把“参考文件缺失”当成停止审查的理由。
 
 ### Step 3：调用 reviewer agent
 
-必须通过 Agent 工具调用 reviewer，主线不得伪造审查 JSON。
+如果当前宿主提供独立 reviewer agent，优先通过 Agent 工具调用；如果没有可用的 Agent 工具、
+部署缺失或调用失败，降级为当前会话的 solo 审查，并在报告中写明具体 fallback。主线不得伪造
+“独立 reviewer” JSON。
 
 reviewer 只返回严格结构化 JSON，不评分，不口头总结。主线负责把返回的 JSON 写入 `.novel/tmp/review_results.json`，然后由 review-pipeline 覆盖为标准 review_result artifact。
 
@@ -50,6 +56,9 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" revi
   --report-file "${PROJECT_ROOT}/审查报告/第{章节号}章审查报告.md" \
   --save-metrics
 ```
+
+`--review-results` 可以接收内联 JSON，也可以接收已经存在的 JSON 文件路径。文件不存在、损坏、
+为空或结构不完整时，报告会保留错误信息，metrics 状态为 `unverified`，不会把路径字符串当成审查结果。
 
 ### Step 5：处理阻断
 
@@ -77,14 +86,20 @@ fiction-review --volume 1  # 整卷审查
 ## 成功标准
 
 1. 解析真实项目根
-2. 通过 reviewer 输出结构化 JSON 并落盘
+2. 通过独立 reviewer 输出结构化 JSON 并落盘；若降级 solo，报告必须标记实际模式
 3. 审查报告已生成，metrics 已写入 JSON 文件
 4. 存在阻断问题时用户已明确选择处理策略
 
 ## 参考
 
-reviewer schema 由 reviewer agent 自带定义，本 skill 不展开。
-阻断覆盖指引见 blocking-override-guidelines（由 reviewer 引用）。
+本 skill 已提供：
+- `references/review-schema.md`：reviewer 输出结构和未验证规则
+- `references/quality-rubric.md`：通用网文审查基准
+- `references/cool-points-guide.md`：爽点与钩子检查
+- `references/strand-weave-pattern.md`：多线交织检查
+- `references/blocking-override-guidelines.md`：阻断项覆盖规则
+
+平台专属 rubric 可以由宿主追加；没有时使用通用基准，不得虚构平台实时数据。
 批量审查逐章独立执行，不互相影响结果。
 审查报告格式由 review-pipeline 决定，本 skill 不定义。
 ---

@@ -20,7 +20,7 @@ export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 
 - 合并所有已写章节为一个文件
 - 可选格式：.txt（纯文本）/ .docx
-- 合并时自动：按章编号排序、去 format 标记、可选加章目录
+- 合并时自动：按章编号排序、去常见 Markdown 格式标记；当前命令不生成目录
 - 输出到 `导出/` 目录
 
 ```bash
@@ -71,7 +71,8 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" expo
 - 每章末尾空两行
 - 无额外格式标记
 
-本 skill 的 `export` 子命令默认遵守上述规范。
+本 skill 的 `export` 子命令会去掉常见 Markdown 标题、列表、链接、加粗和代码标记，默认遵守上述规范；
+如果正文包含复杂 Markdown/HTML，仍需人工抽查导出结果。
 使用 `--format fanqie` 参数可自动适配番茄平台格式要求。
 ```
 ---
