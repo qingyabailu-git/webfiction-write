@@ -1,8 +1,8 @@
 ---
 name: fiction-export
 description: |
-  导出与完本归档。合并所有正文为 .txt/.docx 格式，
-  可选去格式、加目录、生成封面。完本后一键归档项目文件。
+  导出正文为 .txt、番茄格式 .txt 或 .docx，并给出完本前体检清单。
+  本 skill 不伪造 ZIP 归档、封面或平台投稿结果。
   触发方式：/fiction-export、「导出」「完本」「归档」「下载」「导出txt」「我要完本了」。
 ---
 # fiction-export：导出与完本归档
@@ -10,6 +10,11 @@ description: |
 将正文合并为可供发布/备份/分享的格式。
 
 ## 导出模式
+
+```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
+export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
+```
 
 ### 正文合并
 
@@ -20,29 +25,27 @@ description: |
 
 ```bash
 # 导出全部已写章节
-python -X utf8 "${SCRIPTS_DIR}/fiction.py" export \
-  --project-root "${PROJECT_ROOT}" \
+python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" export \
   --format txt --output "导出/{书名}_完本.txt"
 ```
 
-### 完本归档
+### 完本前检查
 
 完本后执行：
 1. 最终一致性检查（可选 deep doctor）
 2. 合并正文文件
-3. 归档关键项目文件（设定集/大纲/追踪）到 `归档/` 目录
-4. 生成完本元数据（字数/章数/写作历时）
+3. 人工确认设定集/大纲/追踪是否需要另行备份
+4. 在完成报告中记录字数和章数
 
 ```bash
-python -X utf8 "${SCRIPTS_DIR}/fiction.py" export \
-  --project-root "${PROJECT_ROOT}" \
-  --output "归档/{书名}_完本归档.zip"
+python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" export \
+  --format fanqie --output "导出/{书名}_完本.txt"
 ```
 
-### 文件清理
+### 文件清理（需用户明确要求）
 
 - 清理运行时临时文件（`.novel/tmp/`）
-- 保留追踪/底本等核心数据
+- 保留追踪、底本和审查报告等核心数据；本 skill 不自动删除项目文件
 
 ## 使用示例
 
@@ -52,20 +55,10 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" export \
 ✅ 已导出：导出/剑来_完本.docx（45 章，12.3 万字）
 ```
 
-```
-> /fiction-export --archive
-
-✅ 已归档：归档/剑来_完本归档.zip
-包含：正文/设定集/大纲/追踪/底本
-总字数：12.3 万字 | 45 章 | 历时 67 天
-```
-
 ## 参考
 
-合并脚本由 `scripts/fiction.py` 的 `export` 和 `export` 子命令处理。
-完本归档后，项目目录可移出活跃工作区。
-如需继续写新书，运行 fiction-setup 初始化新项目。
-如果使用 `.docx` 格式，依赖 Documents 插件的 docx-js 库。
+合并脚本由 `scripts/fiction.py` 的 `export` 子命令处理，支持 `txt`、`fanqie` 和 `docx`。
+如果使用 `.docx` 格式，脚本尝试导入 Python 的 `python-docx`；未安装时会明确回退为 `.txt`，不会声称生成 Word 文件。
 导出的 .txt 文件可直接用于番茄平台投稿。
 导出的 .docx 文件可用于自我归档或打印。
 ---

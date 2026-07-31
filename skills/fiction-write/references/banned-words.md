@@ -2,11 +2,8 @@
 
 <!--
 version: 2.0.0
-sync-source: skills/story-setup/references/agent-references/banned-words.md
-本文件在 6 个 skill 副本间需保持一致：
-  story-deslop / story-long-write / story-short-write /
-  story-short-analyze / story-review / story-setup
-修改后请同步所有副本（CI 守卫见 scripts/check-shared-files.sh）。
+source-note: 本仓库维护的本地参考副本
+本文件只对当前仓库内引用它的 fiction-* skill 生效；仓库不包含 story-* 外部目录或 shared-files 同步脚本。
 -->
 
 ## 最毒禁用句式（出现即修，最高优先级）

@@ -14,6 +14,7 @@ description: |
 ### Step 1：解析项目根
 
 ```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
 export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" where)"
 ```
 
@@ -32,15 +33,21 @@ reviewer 只返回严格结构化 JSON，不评分，不口头总结。主线负
 
 reviewer 跳过、失败、输出不完整、正文为空 → 记录问题，不等同于已审查。
 
+在调用 reviewer 前先运行确定性完整性检查；它只能发现编码、占位符、控制字符和部分工程词泄漏，不能替代文学审查：
+
+```bash
+python -X utf8 "${SCRIPTS_DIR}/check_prose.py" \
+  --check "${PROJECT_ROOT}/正文/第{章节号}章-{标题}.md"
+```
+
 ### Step 4：生成报告并落库
 
 ```bash
-python -X utf8 "${SCRIPTS_DIR}/fiction.py" review-pipeline \
-  --project-root "${PROJECT_ROOT}" \
+python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" review-pipeline \
   --chapter {章节号} \
-  --review-results ".novel/tmp/review_results.json" \
-  --metrics-out ".novel/tmp/review_metrics.json" \
-  --report-file "审查报告/第{章节号}章审查报告.md" \
+  --review-results "${PROJECT_ROOT}/.novel/tmp/review_results.json" \
+  --metrics-out "${PROJECT_ROOT}/.novel/reviews/chapter_{章节号}.metrics.json" \
+  --report-file "${PROJECT_ROOT}/审查报告/第{章节号}章审查报告.md" \
   --save-metrics
 ```
 
@@ -62,15 +69,16 @@ fiction-review --volume 1  # 整卷审查
 ## 写回
 
 - 审查报告写入 `审查报告/第{章号}章审查报告.md`
-- review_metrics 写入 `index.db`（review-pipeline --save-metrics）
+- review metrics 写入 `.novel/reviews/chapter_{N}.metrics.json`（JSON，不是数据库）
 - review_results JSON 存入 `.novel/tmp/review_results.json`
-- Deep 模式下额外更新 `.story-system/reviews/chapter_{N}.review.json`
+- Deep 模式下如项目已有约定，再额外更新 `.story-system/reviews/chapter_{N}.review.json`
+- reviewer 缺失/失败/结果不完整时保留报告，但指标状态必须是 `unverified`
 
 ## 成功标准
 
 1. 解析真实项目根
 2. 通过 reviewer 输出结构化 JSON 并落盘
-3. 审查报告已生成，metrics 已写入 index.db
+3. 审查报告已生成，metrics 已写入 JSON 文件
 4. 存在阻断问题时用户已明确选择处理策略
 
 ## 参考

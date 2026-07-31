@@ -49,7 +49,7 @@ description: |
 | 平台 | 脚本 | 运行方式 |
 |------|------|----------|
 | 起点 | qidian-rank-scraper.js | 直接运行，不需要 Chrome |
-| 番茄 | anqie-rank-scraper.js | 需要 browser-cdp + Chrome |
+| 番茄 | fanqie-rank-scraper.js | 需要 browser-cdp + Chrome |
 | 晋江 | jjwxc-rank-scraper.js | 直接运行 |
 | 七猫 | qimao-rank-scraper.js | 需要 browser-cdp + Chrome |
 | 刺猬猫 | ciweimao-rank-scraper.js | 直接运行 |
@@ -57,7 +57,7 @@ description: |
 | 黑岩 | heiyan-booklist-scraper.js | 需要 browser-cdp + Chrome |
 
 **起点采集合集**（优先运行 
-ode scripts/qidian-rank-scraper.js，移动端 SSR 默认不需要 Chrome）：
+node scripts/qidian-rank-scraper.js，移动端 SSR 默认不需要 Chrome）：
 
 | 榜单 | 核心字段 |
 |------|----------|
@@ -72,10 +72,10 @@ ode scripts/qidian-rank-scraper.js，移动端 SSR 默认不需要 Chrome）：
 
 | 榜单 | URL 格式 | 核心字段 |
 |------|---------|----------|
-| 男频阅读榜 | anqienovel.com/rank/1_2_{cat_id} | 在读数为核心指标 |
-| 女频阅读榜 | anqienovel.com/rank/0_2_{cat_id} | 按题材逐页采集 |
-| 男频新书榜 | anqienovel.com/rank/1_1_{cat_id} | 新风向信号 |
-| 女频新书榜 | anqienovel.com/rank/0_1_{cat_id} | 新风向信号 |
+| 男频阅读榜 | fanqienovel.com/rank/1_2_{cat_id} | 在读数为核心指标 |
+| 女频阅读榜 | fanqienovel.com/rank/0_2_{cat_id} | 按题材逐页采集 |
+| 男频新书榜 | fanqienovel.com/rank/1_1_{cat_id} | 新风向信号 |
+| 女频新书榜 | fanqienovel.com/rank/0_1_{cat_id} | 新风向信号 |
 
 URL 参数：/rank/{channel}_{type}_{cat_id}，channel 0=女频/1=男频，type 1=新书榜/2=阅读榜。
 

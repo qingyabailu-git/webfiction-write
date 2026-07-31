@@ -1,13 +1,13 @@
 ---
 name: cross-book-recall
 description: 多对标跨书召回
-sync-source: skills/story-long-write/references/cross-book-recall.md
+source-note: 本仓库维护的本地参考副本
 ---
 
 # 跨书召回
 
 ## 触发
-项目根 `拆文库/` ≥2 本启用。主对标书取 `设定/题材定位.md`「主对标书」字段，缺失则用字典序第一本并提示用户补。
+项目根 `拆文库/` 下至少有 2 本拆文资料时启用。每本资料内部的 `设定/题材定位.md` 为拆文产物路径；主对标书字段缺失则用字典序第一本并提示用户补。
 
 ## 三道防线
 1. 副对标 `文风.md` 不读

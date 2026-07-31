@@ -2,6 +2,27 @@
 
 本项目所有重要变更记录在此。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v1.2.0] - 2026-07-31
+
+### 新增
+- **正文确定性闸门**：新增 `scripts/check_prose.py`，检查编码、BOM、替换字符、控制字符、模型拒答/占位符、重复行，并将工程词、模板词、长段和总结式章尾列为 advisory。
+- **写后证据协议**：新增日更停靠、细纲预算、最小状态写回和真源/投影边界参考，区分脚本检查、reviewer 审查、写回和 chapter commit。
+- **可持久化审查指标**：`review-pipeline --save-metrics` 默认写入 `.novel/reviews/chapter_{N}.metrics.json`，并记录 `verified` 或 `unverified`。
+- **章节提交事实**：`chapter-commit` 记录正文相对路径和 SHA-256 内容哈希，同时更新项目进度。
+
+### 变更
+- `init` 创建标准目录、`idea_bank.json`、`active-book` 和 schema v1 状态；已有状态不会被静默覆盖。
+- `project-status` 支持 `--format json`；`doctor` 按开书状态检查总纲和追踪文件。
+- 写作、审查、计划、导入、学习、导出和查询文档同步到实际脚本能力；跨章传播改为先报告、后确认。
+- Windows/中文环境验证统一使用 UTF-8 模式；参考文件改为当前仓库本地路径和能力边界。
+
+### 修复
+- 修正 `fiction-import` 的 `--project-root` 参数顺序。
+- 删除 `fiction-learn` 不支持的 `--category` 参数。
+- 删除对不存在的 `index.db`、ZIP 归档、独立 story-* agent 和静默级联写回的错误声明。
+- 清理 `fiction-scan` 中的控制字符，并让编码检查器报告替换字符和不可见控制字符。
+- 修正 pre-commit 配置，递归检查整个仓库而不是只检查命中的第一个文件。
+
 ## [v1.1.0] - 2026-06-20
 
 ### 新增

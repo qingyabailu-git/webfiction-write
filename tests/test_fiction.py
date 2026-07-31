@@ -46,6 +46,20 @@ def test_init_creates_state_with_schema_version():
         cleanup(tmp)
 
 
+def test_init_creates_runtime_layout_and_active_book():
+    """init 应创建可供后续 skill 使用的目录和运行时文件"""
+    r, tmp = make_project()
+    try:
+        for dirname in ["设定集", "大纲", "正文", "追踪", "审查报告", "拆文库"]:
+            assert (r / dirname).is_dir()
+        assert (r / ".novel" / "tmp").is_dir()
+        assert json.loads((r / ".novel" / "idea_bank.json").read_text("utf-8")) == {"ideas": []}
+        assert (r / ".novel" / "active-book").read_text("utf-8") == r.name
+        assert json.loads((r / ".novel" / "state.json").read_text("utf-8"))["versions"]["baseline_version"] == 0
+    finally:
+        cleanup(tmp)
+
+
 def test_where_finds_project():
     """where 应能找到项目根"""
     r, tmp = make_project()
@@ -128,6 +142,23 @@ def test_doctor_reports_missing_files():
         cleanup(tmp)
 
 
+def test_doctor_json_is_machine_readable():
+    """doctor --format json 不应混入人类可读的章节提示"""
+    r, tmp = make_project()
+    try:
+        (r / "正文" / "第01章-开篇.md").write_text("正文", encoding="utf-8")
+        import argparse, io, contextlib
+        a = argparse.Namespace(project_root=str(r), format="json", chapter=None, deep=False)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ns['cmd_doctor'](a)
+        payload = json.loads(buf.getvalue())
+        assert payload["chapters"] == 1
+        assert isinstance(payload["issues"], list)
+    finally:
+        cleanup(tmp)
+
+
 def test_export_txt():
     """export txt 应合并正文"""
     r, tmp = make_project()
@@ -180,6 +211,7 @@ def test_chapter_commit():
     """chapter-commit 应创建 commit 文件并更新 state"""
     r, tmp = make_project()
     try:
+        (r / "正文" / "第05章-开篇.md").write_text("正文", encoding="utf-8")
         import argparse, io, contextlib
         a = argparse.Namespace(project_root=str(r), chapter="5")
         buf = io.StringIO()
@@ -193,6 +225,23 @@ def test_chapter_commit():
         # state 应更新 current_chapter
         state = ns['load_state'](r)
         assert state["progress"]["current_chapter"] == 5
+    finally:
+        cleanup(tmp)
+
+
+def test_chapter_commit_records_source_hash():
+    """chapter-commit 应记录正文相对路径和内容哈希"""
+    r, tmp = make_project()
+    try:
+        chapter = r / "正文" / "第05章-开门.md"
+        chapter.write_text("门开了。", encoding="utf-8")
+        import argparse, io, contextlib, hashlib
+        a = argparse.Namespace(project_root=str(r), chapter="5")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ns['cmd_commit'](a)
+        commit = json.loads((r / ".story-system" / "commits" / "chapter_0005.commit.json").read_text("utf-8"))
+        assert commit["source_path"] == "正文/第05章-开门.md"
+        assert commit["content_sha256"] == hashlib.sha256(chapter.read_bytes()).hexdigest()
     finally:
         cleanup(tmp)
 
@@ -217,6 +266,26 @@ def test_review_pipeline_writes_report():
         content = report_file.read_text("utf-8")
         assert "第 1 章审查报告" in content
         assert "连续性" in content
+    finally:
+        cleanup(tmp)
+
+
+def test_review_pipeline_saves_durable_metrics_and_unverified_status():
+    """没有 reviewer 结果时，metrics 应持久化并明确 unverified"""
+    r, tmp = make_project()
+    try:
+        import argparse, io, contextlib
+        report_file = r / "审查报告" / "第01章审查报告.md"
+        a = argparse.Namespace(
+            project_root=str(r), chapter="1", report_file=str(report_file),
+            review_results=None, metrics_out=None, save_metrics=True
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            ns['cmd_review'](a)
+        metrics_file = r / ".novel" / "reviews" / "chapter_0001.metrics.json"
+        metrics = json.loads(metrics_file.read_text("utf-8"))
+        assert metrics["status"] == "unverified"
+        assert report_file.exists()
     finally:
         cleanup(tmp)
 

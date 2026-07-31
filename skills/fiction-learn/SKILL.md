@@ -16,6 +16,7 @@ description: |
 ### 1. 解析项目根
 
 ```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
 export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" where)"
 ```
 
@@ -39,7 +40,8 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 ### 4. 写入 project_memory.json
 
 ```bash
-python -X utf8 "${SCRIPTS_DIR}/fiction.py" project-memory add-pattern   --pattern-type "{归类}"   --description "{完整描述}"   --category "{分类，可空}"   --importance "{high|medium|low}"
+python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${PROJECT_ROOT}" project-memory add-pattern \
+  --pattern-type "{归类}" --description "{完整描述}" --importance "{high|medium|low}"
 ```
 
 要求：
@@ -51,7 +53,7 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" project-memory add-pattern   --patter
 
 - project_memory.json 存在且格式合法
 - 新 pattern 已追加到 patterns 数组
-- 输出包含 status: success
+- 输出包含 `pattern saved` 或 `pattern already exists, skipped`
 
 ## 失败恢复
 
