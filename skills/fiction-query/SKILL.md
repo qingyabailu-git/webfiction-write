@@ -13,18 +13,19 @@ description: |
 
 | 查询类型 | 关键词 | 工具 |
 |---------|--------|------|
-| 角色历史状态 | 某角色在第 N 章时的境界/状态变化 | `entity-state` |
-| 实体关系 | 关系/敌友/师徒/阵营归属 | `relationships` |
-| 世界规则 | 力量规则/设定铁律/境界体系约束 | `query-rules` |
-| 伏笔 / open loop | 伏笔/紧急伏笔/未闭合悬念 | `get-open-loops` |
-| 综合 / 复杂 | 跨多种类型 | `load-context` |
-| 静态设定 | 角色卡/力量体系/世界观/标签格式 | Grep + Read 设定集 |
+| 角色历史状态 | 某角色在第 N 章时的境界/状态变化 | 读取 `追踪/角色状态.md`、正文与 commit |
+| 实体关系 | 关系/敌友/师徒/阵营归属 | 读取 `设定集/关系.md` 或相关角色卡 |
+| 世界规则 | 力量规则/设定铁律/境界体系约束 | 读取 `设定集/世界观.md` 与底本 |
+| 伏笔 / open loop | 伏笔/紧急伏笔/未闭合悬念 | 读取 `追踪/伏笔.md` |
+| 综合 / 复杂 | 跨多种类型 | 按需组合上述只读来源 |
+| 静态设定 | 角色卡/力量体系/世界观/标签格式 | 直接读取设定集并保留路径/行号 |
 
 ## 执行流程
 
 ### 1. 解析项目根
 
 ```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
 export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" where)"
 ```
 
@@ -35,12 +36,10 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 ### 3. 调用对应工具
 
 ```bash
-# 角色历史状态
-# knowledge 查询由 AI agent 直接读取追踪文件完成
-# memory-contract 查询由 AI agent 直接读取底本文件完成
+# 查询由 AI agent 直接读取项目文件完成；本 skill 没有独立的 entity-state 等命令。
 ```
 
-静态设定直接用 Grep + Read 从设定集读取，不走 memory-contract。
+静态设定直接从设定集读取；底本存在时，用 commit/章节产物交叉核对。
 
 ### 4. 格式化输出
 
@@ -53,8 +52,7 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 2. `.story-system/volumes/*.json` — 卷级底本
 3. `.story-system/chapters/*.json` — 章级底本
 4. `.story-system/commits/chapter_*.commit.json` — 写后事实
-5. `memory-contract` 系列查询 — 记忆编排结果
-6. `.novel/state.json` / 设定集 — 投影层（fallback/read-model）
+5. `.novel/state.json` / 设定集 / 追踪 — 日常查询投影层
 
 如果 `.story-system/` 底本缺失，必须显式说明查询已降级到投影层。
 
@@ -71,21 +69,16 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 
 ## 参考
 
-数据流优先序来自 system-data-flow 参考。
-伏笔分析来自 foreshadowing 参考。
-标签规范来自 tag-specification 参考。
-Strand 模式分析来自 strand-weave-pattern 参考。
+数据流优先序来自本项目的 `references/artifact-protocols.md` 与状态追踪约定。
+伏笔、标签和多线分析按需读取相应参考，不声称存在未安装的外部查询命令。
 以上参考按查询类型按需加载，不预读。
-参考路径规则：`references/` 指 skill 私有，`shared/` 指全局共享。
-当前版本私有参考目录暂无，先按上述硬编码查询路径。
-私有参考在增加时放在 `skills/fiction-query/references/` 下。
-全局共享参考从 `story-*` 或 `webnovel-*` 系列引用路径复制。
+参考路径规则：`references/` 指 skill 私有；当前仓库没有 `shared/` 查询服务目录。新增参考放在 `skills/fiction-query/references/` 下。
 
 ```
 fiction-query/            # 本技能目录
 ├─ SKILL.md
 ├─ references/          # 按需加载的参考文件
-│   ├─ foreshadowing.md # 伏笔分析（可选，从 webnovel-query 复制）
+│   ├─ foreshadowing.md # 伏笔分析（可选）
 │   └─ tag-specification.md # 标签规范
 └─ (共享参考从共用位置读取)
 ```
@@ -105,7 +98,7 @@ fiction-query/            # 本技能目录
 
 概要
 - 匹配类型：角色历史状态
-- 数据源：memory-contract query-entity-state
+- 数据源：追踪/角色状态.md、相关章节正文和 commit（按存在情况列明）
 - 匹配数量：1 条
 
 详细信息
@@ -121,7 +114,7 @@ fiction-query/            # 本技能目录
 
 概要
 - 匹配类型：伏笔 / open loop
-- 数据源：memory-contract get-open-loops
+- 数据源：追踪/伏笔.md
 - 匹配数量：3 条
 
 详细信息

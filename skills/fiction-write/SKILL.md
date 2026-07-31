@@ -1,15 +1,17 @@
 ---
 name: fiction-write
 description: |
-  正文写作 + 章节修改。写作支持 Normal（标准四步）和 Deep（完整六步+底本同步+data-agent）双模式；修改支持 Re-craft（大改，自动传播）和 Rewrite（重写，全链路刷新）两种内建模式。Polish 模式请走 fiction-polish。
-  系统自动检测模式并提示用户确认。每章写完自动检测里程碑节点弹出建议。
+  正文写作 + 章节修改。写作支持 Normal（标准流程）和 Deep（增加底本/产物同步）两种建议模式；修改支持 Re-craft（局部事实变更）和 Rewrite（整章重写）两种内建模式。Polish 模式请走 fiction-polish。
+  系统根据章节位置给出模式建议，但不代替用户确认；默认一次只处理一章，明确日更时每轮最多三章。
   写作前自动检查章纲是否存在，不存在则阻断。
   触发方式：/fiction-write {章号}、「写第X章」「续写」「继续写」「日更」「下一章」「接着写」「开始写」。
 ---
 # fiction-write：正文写作
 
-每章产出一节可发布的正文，写入 `正文/第{章号}章-{标题}.md`。
-默认字数目标依据题材和细纲确定（番茄平台建议 2000-3000 字/章）。
+每章产出一节可供用户审阅的正文，写入 `正文/第{章号}章-{标题}.md`。
+默认字数目标依据题材和细纲确定；不要把平台经验值当成硬性市场事实。
+
+单独说“写作/继续”时只报告项目状态和下一章细纲情况，停在选择菜单，不自动连写。具体停靠点、批量上限和写后证据规则见 [`references/workflow-daily.md`](references/workflow-daily.md)。
 
 ## 双模式设计
 
@@ -18,9 +20,9 @@ description: |
 | **Normal** | 常规推进章 | ~30-40 分钟/章 |
 | **Deep** | 第 1 章/卷首/卷末/高潮章/里程碑章 | ~60-90 分钟/章 |
 
-## 自动模式检测
+## 模式建议
 
-写每章前系统自动判断：
+写每章前根据位置和章纲给出建议；用户可以确认或切换：
 
 | 条件 | 推荐模式 |
 |------|---------|
@@ -48,6 +50,7 @@ description: |
 ## 前置检查
 
 ```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
 export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" where)"
 ```
 
@@ -73,6 +76,8 @@ export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root
 检查 `正文/第{章号}章-*.md` 是否存在。
 存在则提示：本章已有正文，是否覆盖？[Y/n]
 
+覆盖前必须保留可恢复副本，并记录用户明确允许覆盖；不能因为“自动写回”而静默覆盖手工编辑。
+
 ## Normal 模式流程
 
 ```
@@ -84,36 +89,37 @@ Step 1: 加载上下文
   │ 确认情绪目标 ❮一句话❯
   │
 Step 2: 起草正文
-  │ 自动加载对应题材的写作公式（内置参考或引用 story 系列的 references）
+  │ 按需加载对应题材的写作公式和项目文风；参考只借鉴结构与技法
   │ 如有拆文结果，自动引用最相关段落作为参考
-  │ agent 起草 + 字数验证（番茄平台建议 2000-3000 字）
+  │ agent 起草 + 目标字数/章纲预算核对
   │
 Step 3: reviewer 审查
   │ 返回结构化 JSON:
   │   blocking: []     # 阻断问题，必须修复
   │   suggestions: []  # 非阻断建议
-  │ blocking 定点修复，用户裁决无法修复的项
+  │ reviewer 未调用、失败或结果不完整时标记 unverified，不伪造通过
+  │ blocking 定点修复，用户裁决暂不修复的项
   │
 Step 4: 去 AI 味 + 格式规范 + 提交
   │ 4a: banned-words 扫描（一级词替换/二级词按语境判断）
   │ 4b: AI 腔模式检测（对称句/判断句/过度副词）
   │ 4c: 人工化改写（拆长句/抽象替换/对话潜台词化/标点去模板化）
   │ 4d: 格式规范化（引号统一、断句、标点）
-  │ 4e: precommit gate
-  │ 4f: chapter-commit
-  │ 4g: 静默写回追踪文件
+  │ 4e: scripts/check_prose.py 确定性闸门
+  │ 4f: chapter-commit（记录正文路径和内容哈希）
+  │ 4g: 按本章已发生事实更新追踪文件
   │     ├─ 追踪/上下文.md 更新
   │     ├─ 追踪/伏笔.md 追加/闭合
   │     ├─ 追踪/时间线.md 追加
   │     ├─ 追踪/角色状态.md 更新
   │     └─ 设定集/配角卡 增量/新建
-  │ 4h: 生成章节摘要（静默，一句话级别，供变更传播使用）
+  │ 4h: 生成章节摘要（仅在项目已有该投影约定时）
   │     写入 .novel/summaries/ch{N}.md
-  │ 4i: git backup
+  │ 4i: 生成完成报告，列明已验证与未验证项
   │
 Step 5: 里程碑检查（自动，无交互）
   │ 检查当前章节号触发哪个里程碑
-  │ 触发时在完成报告中展示建议
+  │ 触发时在完成报告中展示建议，不自动开启下一轮写作
 ```
 
 ## Deep 模式增量
@@ -125,20 +131,20 @@ Step 1 → context-agent（LLM 扮演）生成完整写作任务书
           （含全部活跃伏笔、底本约束、文风指引）
 
 Step 3 → 审查报告写入 审查报告/第{章号}章审查报告.md
-       → review metrics 写入 index.db
+       → review metrics 写入 .novel/reviews/chapter_{N}.metrics.json
 
 Step 4 → data-agent（LLM 扮演）提取三份 artifact:
           fulfillment_result.json（目标完成度）
           disambiguation_result.json（消歧义）
           extraction_result.json（本章新事物）
        → chapter-commit（含 data-artifacts）
-       → projection 五层刷新（state/index/summary/memory/vector，由 LLM 直接更新对应文件）
-       → postcommit gate 校验（LLM 检查一致性）
+       → 只刷新项目实际存在且已约定的投影文件
+       → postcommit gate 校验（报告缺失项，不把空产物当成通过）
 
 Step 5 → 三段式 user-report 最终总结
 ```
 
-> **实现说明**：本 skill 描述的 context-agent / data-agent / reviewer / projection / postcommit gate 均由主线 LLM 直接执行，scripts/fiction.py 仅提供 chapter-commit（持久化 commit 文件）和 review-pipeline（写审查报告）的辅助脚本支持。
+> **实现说明**：本 skill 描述的 context-agent / data-agent / reviewer / projection / postcommit gate 均由主线 LLM 直接执行，仓库脚本只提供项目初始化、状态/体检、chapter-commit、review-pipeline 和导出等辅助能力。独立 reviewer 不存在时，审查状态必须写成 `unverified`。
 
 ## 里程碑提示（写完每章后自动触发）
 
@@ -148,7 +154,7 @@ Step 5 → 三段式 user-report 最终总结
 |------|---------|
 | 第 1 章 | "第 1 章已完成。建议立即做一次深度审查：fiction-review 1（deep 模式）。这章是全书的脸面。" |
 | 第 5 章 | "连续写了 5 章。建议：fiction-review 1-5 批量审查；检查追踪/伏笔.md；回看第 1 章风格一致性。" |
-| 第 10 章 | "第 10 章完成。建议完整 review-pipeline：fiction-review 1-10；运行一致性检查；查看 dashboard 伏笔密度。" |
+| 第 10 章 | "第 10 章完成。建议完整 review-pipeline：fiction-review 1-10；运行一致性检查；检查追踪/伏笔.md。" |
 | 卷最后一章 | "「{卷名}」全部写完。建议：卷末深度审查；卷摘要归档；规划下一卷：fiction-plan {下一卷号}" |
 | 距上次审查 ≥5 章 | "距上次审查过了 5 章。建议：fiction-review {上次+1}-{当前}" |
 
@@ -158,17 +164,17 @@ Step 5 → 三段式 user-report 最终总结
 - 批量写多章时只在最后写完那章触发
 - "每 5 章"基准点是上次审查位置
 
-## 关于写回（全部静默执行，不弹提示）
+## 关于写回（只写已确认事实）
 
-每章完成后自动写回以下内容（用户不需要知道也不需要确认）：
+每章完成后按实际发生情况更新以下内容，并在完成报告中列出变更：
 - 追踪/上下文.md：更新进度、关键决策
 - 追踪/伏笔.md：追加新伏笔/标记已回收
 - 追踪/时间线.md：追加事件时间锚点
 - 追踪/角色状态.md：更新属性/境界/关系变化
 - 设定集/配角卡：首次出现且后续复用 → 自动建卡；已有 → 增量补充
-- 大纲/第X卷/详细大纲.md：如果实际写作和章纲有出入 → 自动修正章纲（以正文事实为准）
+- 大纲/第X卷/详细大纲.md：若正文与计划有出入，先报告差异；大纲是计划，不得静默覆盖正文事实
 
-**例外**：如果文件在上次 git commit 后有用户手动编辑，先问用户是否保留手动版本。
+如果文件在上次 commit 后有用户手动编辑，先询问是否保留手动版本。跨章传播必须先输出受影响章节清单，等待用户确认后再改。
 
 ## 参考
 
@@ -207,12 +213,12 @@ python -X utf8 "${SCRIPTS_DIR}/reference_search.py" \
 - 单独润色/去 AI 味 → fiction-polish
 - 批量更新细纲 → fiction-plan
 - 查询章节/设定状态 → fiction-query
-- 可视化面板 → fiction-dashboard
 - 项目体检 → fiction-doctor
 - 提取写作模式 → fiction-learn
-- 多书切换 → fiction-switch
 - 导出/完本 → fiction-export
-- 封面生成 → fiction-cover
+- 日更停靠与证据规则 → `references/workflow-daily.md`
+- 状态追踪最小写回 → `references/state-tracking.md`
+- 写后质量闸门 → `references/quality-checklist.md`
 ---
 
 ## 附录：情绪确认交互示例
@@ -273,9 +279,9 @@ Normal 模式完成后的报告：
 ```
 ---
 
-## 附录：写回清单（底本，静默执行）
+## 附录：写回清单（底本，按证据执行）
 
-每章完成后系统自动写回以下内容。用户不需要知道也不需要确认。
+每章完成后只把正文中已经发生的事实写回以下内容，并在报告中说明未更新的文件。
 
 **必写回**：
 - 追踪/上下文.md → 更新当前进度、本章关键决策
@@ -285,32 +291,32 @@ Normal 模式完成后的报告：
 
 **条件写回**：
 - 设定集/配角卡 → 首次出现的具名角色且后续会复用：自动建卡；已有卡：增量补充
-- 大纲/第X卷/详细大纲.md → 如果实际写作和章纲有出入，以正文事实为准自动修正章纲（回填）
+- 大纲/第X卷/详细大纲.md → 若实际写作和章纲有出入，先记录差异并等待用户决定是否回填
 - 设定集/文风档案.md → Deep 模式下检查文风一致性并追加记录
 
-**仅在 Deep 模式下写回**：
+**Deep 模式下可额外写回**：
 - 审查报告/第N章审查报告.md
-- .story-system/chapters/chapter_N.json 刷新
-- .story-system/commits/chapter_N.commit.json
+- .story-system/chapters/chapter_N.json（项目已有该投影时）
+- .story-system/commits/chapter_N.commit.json（也可通过脚本单独生成）
 
 写回遵循原则：
 - 追踪文件有变动就更新，无变动不写入
-- 不弹窗问用户确认
-- 唯一例外：文件在上次 git commit 后有用户手动编辑，先问"是否保留你的版本？"
-- 跨卷写回需要用户确认（token 消耗大）
+- 不把写回当成审查通过证明
+- 文件在上次 commit 后有用户手动编辑时，先问“是否保留你的版本？”
+- 跨章或跨卷写回先给出影响报告，再由用户确认
 
 ## 章节修改模式（内建）
 
-本 skill 同时承担章节修改职责（原 fiction-revise 已合并进来）。一次修订 = 定位变更点 → 执行修订 → 探测影响范围 → 传播变更 → 校验一致性。
-不能改完一章就完事，系统必须自动回答：这章改了什么，哪些地方也需改？
+本 skill 同时承担章节修改职责（原 fiction-revise 已合并进来）。一次修订 = 定位变更点 → 备份原稿 → 执行修订 → 探测影响范围 → 用户确认后传播 → 校验一致性。
+不能改完一章就宣称全链路完成：必须报告这章改了什么、哪些地方可能受影响、哪些地方实际已同步。
 
 ### 修改模式速查
 
 | 模式 | 场景 | 传播 | 耗时 | 路由 |
 |------|------|------|------|------|
 | **Polish（润色）** | 改表达，不改事实 | 不传播 | 5-10 分钟 | 转交 `fiction-polish` |
-| **Re-craft（大改）** | 改了事实（人名/情节/细节），主干不变 | 自动传播 | 20-40 分钟 | 本 skill 内建 |
-| **Rewrite（重写）** | 整章推翻重来，情节走向变了 | 全链路刷新 | 60-90 分钟 | 本 skill 内建 |
+| **Re-craft（大改）** | 改了事实（人名/情节/细节），主干不变 | 先报告，确认后传播 | 20-40 分钟 | 本 skill 内建 |
+| **Rewrite（重写）** | 整章推翻重来，情节走向变了 | 先报告，确认后刷新 | 60-90 分钟 | 本 skill 内建 |
 
 ### 自动检测推荐
 

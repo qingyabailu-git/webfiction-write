@@ -12,6 +12,8 @@ description: |
 
 ## 执行工序
 
+润色只改变表达、段落和标点，不新增剧情、不改变事实、人物关系、时间线或章纲目标。首次覆盖前保留可恢复副本；用户手工编辑过的正文必须先确认处理范围。
+
 ### ① banned-words 扫描
 
 ```bash
@@ -53,6 +55,17 @@ description: |
 - 对照 `设定集/文风档案.md` 的标签逐项核验
 - 偏离过大的段落标注建议
 
+### ⑥ 确定性检查
+
+润色后运行：
+
+```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
+python -X utf8 "${SCRIPTS_DIR}/check_prose.py" --check "正文/第{章号}章-{标题}.md"
+```
+
+blocking findings 必须修复；advisory findings 只记录并结合全文判断，不做机械替换。检查通过也不等于独立 reviewer 已审查。
+
 ## 批量运行
 
 ```bash
@@ -65,7 +78,7 @@ fiction-polish --volume 1  # 整卷
 
 ## 写回
 
-直接覆盖修改目标正文文件。不做版本管理，但不覆盖用户手动编辑的文件。
+在用户允许的范围内写回目标正文，并保留原稿副本或版本记录；不自动级联修改后续章节，不覆盖用户手动编辑的内容。
 
 ## 参考
 
@@ -73,7 +86,7 @@ fiction-polish --volume 1  # 整卷
 格式规范从 story-short-write 的 format-and-structure.md 继承。
 文风一致性维度由 fiction-conceive 阶段产出的文风档案.md 定义。
 本 skill 不内联上述参考文件内容，运行时按需加载。
-转换脚本 normalize-punctuation.js 可从 story-* 系列脚本目录复制使用。
+如果使用外部标点脚本，必须先确认脚本实际存在；本仓库只保证 `scripts/check_prose.py` 和 `scripts/check_encoding.py` 两个确定性检查脚本。
 
 ## 与 fiction-write 的关系
 

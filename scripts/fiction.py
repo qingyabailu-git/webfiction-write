@@ -1,12 +1,32 @@
 import argparse, json, os, sys
+import hashlib
+import re
 from pathlib import Path
 from datetime import datetime
 
 SCHEMA_VERSION = 1
+CHAPTER_NUMBER_RE = re.compile(r"第(\d+)")
+PROJECT_DIRS = ("设定集", "大纲", "正文", "追踪", "审查报告", "拆文库")
+
+
+def chapter_number(path):
+    """Return a numeric chapter number for a conventional chapter filename."""
+    match = CHAPTER_NUMBER_RE.search(path.name)
+    return int(match.group(1)) if match else 10**9
+
+
+def chapter_files(root):
+    """Return chapter Markdown files in numeric, then lexical order."""
+    directory = root / "正文"
+    if not directory.exists():
+        return []
+    return sorted(directory.glob("第*.md"), key=lambda p: (chapter_number(p), p.name))
 
 def find_project(start):
     """只读查找项目根目录，找不到返回 None，不创建任何文件"""
     c = Path(start).resolve()
+    if not c.exists() or not c.is_dir():
+        return None
     state_file = c / ".novel" / "state.json"
     if state_file.exists():
         return c
@@ -44,13 +64,44 @@ def init_project(start, title="", author="", genre=""):
     novel_dir = c / ".novel"
     novel_dir.mkdir(parents=True, exist_ok=True)
     state_file = novel_dir / "state.json"
+    if state_file.exists():
+        # 幂等补齐运行时目录，但不覆盖用户已有状态或 idea bank。
+        for dirname in PROJECT_DIRS:
+            (c / dirname).mkdir(parents=True, exist_ok=True)
+        (novel_dir / "tmp").mkdir(parents=True, exist_ok=True)
+        if not (novel_dir / "idea_bank.json").exists():
+            (novel_dir / "idea_bank.json").write_text(
+                json.dumps({"ideas": []}, ensure_ascii=False, indent=2), "utf-8"
+            )
+        if not (novel_dir / "active-book").exists():
+            (novel_dir / "active-book").write_text(c.name, encoding="utf-8")
+        return c
+
+    for dirname in PROJECT_DIRS:
+        (c / dirname).mkdir(parents=True, exist_ok=True)
+    (novel_dir / "tmp").mkdir(parents=True, exist_ok=True)
+
     init_state = {
         "schema_version": SCHEMA_VERSION,
-        "project": {"book_name": title, "author": author, "genre": genre},
-        "progress": {},
-        "versions": {"baseline_version": 1}
+        "project": {
+            "book_name": title,
+            "author": author,
+            "genre": genre,
+            "target_words": 0,
+            "target_platform": "fanqie",
+        },
+        "progress": {
+            "current_chapter": 0,
+            "current_volume": 1,
+            "writing_started": False,
+        },
+        "versions": {"baseline_version": 0, "last_review_chapter": 0},
     }
     state_file.write_text(json.dumps(init_state, ensure_ascii=False, indent=2), "utf-8")
+    (novel_dir / "idea_bank.json").write_text(
+        json.dumps({"ideas": []}, ensure_ascii=False, indent=2), "utf-8"
+    )
+    (novel_dir / "active-book").write_text(c.name, encoding="utf-8")
     return c
 
 def load_state(r):
@@ -96,9 +147,23 @@ def cmd_status(a):
     # load_state 已自动迁移 'project_info' -> 'project'，这里直接用 'project'
     pi = s.get("project", {})
     pr = s.get("progress", {})
+    payload = {
+        "project_root": str(r),
+        "book": pi.get("book_name", pi.get("title", "?")),
+        "genre": pi.get("genre", "?"),
+        "writing_started": pr.get("writing_started", False),
+        "current_chapter": pr.get("current_chapter", 0),
+        "current_volume": pr.get("current_volume", 1),
+        "phase": "writing" if pr.get("writing_started", False) else "prewriting",
+    }
+    if getattr(a, "format", "summary") == "json":
+        print(json.dumps(payload, ensure_ascii=False))
+        return
     print("book:", pi.get("book_name", pi.get("title", "?")))
     print("genre:", pi.get("genre", "?"))
     print("writing_started:", pr.get("writing_started", False))
+    print("current_chapter:", pr.get("current_chapter", 0))
+    print("phase:", payload["phase"])
 
 def cmd_doctor(a):
     r = find_project(Path(a.project_root))
@@ -106,26 +171,38 @@ def cmd_doctor(a):
         print("no project")
         return
     issues = []
+    output_json = getattr(a, "format", "text") == "json"
     try:
+        state_file = r / ".novel" / "state.json"
+        if state_file.exists():
+            try:
+                state = json.loads(state_file.read_text("utf-8"))
+                if state.get("schema_version") != SCHEMA_VERSION:
+                    issues.append("state schema version is not current")
+            except (OSError, json.JSONDecodeError) as exc:
+                issues.append("invalid: .novel/state.json (" + str(exc) + ")")
+
         checks = [
             (r / ".novel" / "state.json", "state.json"),
             (r / "设定集" / "主角卡.md", "设定集/主角卡.md"),
             (r / "设定集" / "世界观.md", "设定集/世界观.md"),
-            (r / "大纲" / "总纲.md", "大纲/总纲.md"),
         ]
+        started = bool(load_state(r).get("progress", {}).get("writing_started", False))
+        checks.append(
+            (r / "大纲" / ("总纲.md" if started else "总纲草案.md"),
+             "大纲/总纲.md" if started else "大纲/总纲草案.md")
+        )
         for path_obj, name in checks:
             if not path_obj.exists():
                 issues.append("missing: " + name)
-        td = r / "正文"
-        chs = []
-        if td.exists():
-            chs = sorted(td.glob("第*.md"))
-            if chs:
-                print("chapters:", len(chs))
-        tracks = ["追踪/上下文.md", "追踪/伏笔.md", "追踪/时间线.md", "追踪/角色状态.md"]
-        for t in tracks:
-            if not (r / t).exists():
-                issues.append("missing: " + t)
+        chs = chapter_files(r)
+        if chs and not output_json:
+            print("chapters:", len(chs))
+        if started or chs:
+            tracks = ["追踪/上下文.md", "追踪/伏笔.md", "追踪/时间线.md", "追踪/角色状态.md"]
+            for t in tracks:
+                if not (r / t).exists():
+                    issues.append("missing: " + t)
 
         chapter_arg = getattr(a, "chapter", None)
         if chapter_arg:
@@ -137,11 +214,13 @@ def cmd_doctor(a):
                         ch_file = ch
                         break
                 if ch_file:
-                    print("chapter", ch_num, ":", ch_file.name)
+                    if not output_json:
+                        print("chapter", ch_num, ":", ch_file.name)
                     if getattr(a, "deep", False):
                         body = ch_file.read_text("utf-8")
                         char_count = len(body)
-                        print("  chars:", char_count)
+                        if not output_json:
+                            print("  chars:", char_count)
                         if char_count < 1500:
                             issues.append("chapter " + str(ch_num) + " too short: " + str(char_count) + " chars (< 1500)")
                         review_file = r / "审查报告" / ("第" + str(ch_num).zfill(2) + "章审查报告.md")
@@ -164,8 +243,8 @@ def cmd_doctor(a):
                 if not master.exists():
                     issues.append("missing: .story-system/MASTER_SETTING.json")
 
-        if a.format == "json":
-            print(json.dumps({"issues": issues, "ok": len(issues) == 0}, ensure_ascii=False))
+        if output_json:
+            print(json.dumps({"issues": issues, "ok": len(issues) == 0, "chapters": len(chs)}, ensure_ascii=False))
         else:
             for i in issues:
                 print(i)
@@ -184,10 +263,23 @@ def cmd_contract(a):
     # load_state 已自动迁移，直接用 'project'
     pi = s.get("project", {})
     d = r / ".story-system"
-    d.mkdir(parents=True, exist_ok=True)
-    m = {"route": {"primary_genre": pi.get("genre", ""), "target_platform": "fanqie"}, "versions": {"baseline_version": 1}}
+    for dirname in ("chapters", "volumes", "commits", "reviews", "summaries"):
+        (d / dirname).mkdir(parents=True, exist_ok=True)
+    current_version = int(s.get("versions", {}).get("baseline_version", 0) or 0)
+    baseline_version = max(1, current_version + 1)
+    m = {
+        "schema_version": 1,
+        "route": {
+            "primary_genre": pi.get("genre", ""),
+            "target_platform": pi.get("target_platform", "fanqie"),
+        },
+        "project": {"book_name": pi.get("book_name", ""), "author": pi.get("author", "")},
+        "versions": {"baseline_version": baseline_version},
+    }
     (d / "MASTER_SETTING.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
-    print("baseline done")
+    s.setdefault("versions", {})["baseline_version"] = baseline_version
+    save_state(r, s)
+    print("baseline done:", baseline_version)
 
 def cmd_export(a):
     r = find_project(Path(a.project_root))
@@ -195,7 +287,7 @@ def cmd_export(a):
         print("no project")
         return
     td = r / "正文"
-    chs = sorted(td.glob("第*.md")) if td.exists() else []
+    chs = chapter_files(r)
     if not chs:
         print("no chapters")
         return
@@ -205,6 +297,8 @@ def cmd_export(a):
 
     if output_arg:
         out_path = Path(output_arg)
+        if not out_path.is_absolute():
+            out_path = r / out_path
         if out_path.is_dir() or output_arg.endswith(("/", "\\")):
             suffix = "txt" if fmt in ("txt", "fanqie") else "docx"
             out_path = out_path / (r.name + "_完本." + suffix)
@@ -259,11 +353,29 @@ def cmd_commit(a):
     ch = int(a.chapter)
     d = r / ".story-system" / "commits"
     d.mkdir(parents=True, exist_ok=True)
-    c = {"chapter": ch, "timestamp": datetime.now().isoformat(), "status": "accepted"}
+    content_hash = None
+    source_path = None
+    candidates = [p for p in chapter_files(r) if chapter_number(p) == ch]
+    if candidates:
+        source_path = candidates[0].relative_to(r).as_posix()
+        content_hash = hashlib.sha256(candidates[0].read_bytes()).hexdigest()
+    status = "accepted" if source_path else "unverified"
+    c = {
+        "chapter": ch,
+        "timestamp": datetime.now().isoformat(),
+        "status": status,
+        "source_path": source_path,
+        "content_sha256": content_hash,
+    }
     (d / f"chapter_{ch:04d}.commit.json").write_text(json.dumps(c, ensure_ascii=False, indent=2), "utf-8")
     st = load_state(r)
-    st.setdefault("progress", {})["current_chapter"] = ch
+    progress = st.setdefault("progress", {})
+    if source_path:
+        progress["current_chapter"] = max(int(progress.get("current_chapter", 0) or 0), ch)
+        progress["last_commit_at"] = c["timestamp"]
     save_state(r, st)
+    if not source_path:
+        print("warning: chapter not found in 正文/, commit recorded as unverified", file=sys.stderr)
 
 def cmd_review(a):
     r = find_project(Path(a.project_root))
@@ -322,10 +434,17 @@ def cmd_review(a):
         report_lines.append("由 reviewer agent 输出。")
     rf.write_text("\n".join(report_lines), "utf-8")
     print("审查报告:", rf)
-    if a.save_metrics and a.metrics_out:
-        mp = Path(a.metrics_out)
+    if getattr(a, "save_metrics", False):
+        mp = Path(a.metrics_out) if getattr(a, "metrics_out", None) else (
+            r / ".novel" / "reviews" / f"chapter_{int(a.chapter):04d}.metrics.json"
+        )
         mp.parent.mkdir(parents=True, exist_ok=True)
-        metrics = {"chapter": int(a.chapter), "timestamp": datetime.now().isoformat(), "results": results if isinstance(results, dict) else {}}
+        metrics = {
+            "chapter": int(a.chapter),
+            "timestamp": datetime.now().isoformat(),
+            "status": "verified" if results else "unverified",
+            "results": results if isinstance(results, (dict, list)) else {},
+        }
         mp.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), "utf-8")
         print("metrics saved:", mp)
 
@@ -418,7 +537,9 @@ def main():
     pi.add_argument("--genre", default="")
     pi.set_defaults(func=cmd_init)
     s.add_parser("where").set_defaults(func=cmd_where)
-    s.add_parser("project-status").set_defaults(func=cmd_status)
+    ps = s.add_parser("project-status")
+    ps.add_argument("--format", choices=["summary", "json"], default="summary")
+    ps.set_defaults(func=cmd_status)
     pd = s.add_parser("doctor")
     pd.add_argument("--format", choices=["text", "json"], default="text")
     pd.add_argument("--chapter", default=None, help="检查指定章节")

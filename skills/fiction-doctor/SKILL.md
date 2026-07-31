@@ -19,7 +19,8 @@ description: |
 
 ```bash
 export WORKSPACE_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
-export SCRIPTS_DIR="${CODEX_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:?}}/scripts"
+# 优先使用宿主已提供的路径；仓库检出时可退回当前目录下的 scripts/。
+export SCRIPTS_DIR="${SCRIPTS_DIR:-${CODEX_SCRIPTS_DIR:-${CLAUDE_SCRIPTS_DIR:-${CODEX_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.}}/scripts}}}"
 
 # 短状态
 python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" project-status --format summary
@@ -34,9 +35,9 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" do
 ## 输出方式
 
 报告包含：
-- 当前 phase 和 target_chapter
+- 当前项目阶段、已发现章节数和检查格式
 - 是否有 blocker、缺失或异常文件路径
-- 底本/设定集/追踪/正文完整性
+- state、设定集、总纲、追踪和（`--deep` 时）底本/指定章节提交的完整性
 - 每个问题的影响和修复建议
 
 不执行真实修复，不展示或要求粘贴 API key。
@@ -49,8 +50,7 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" do
 - 写作中：追踪/ 文件齐全、底本版本号匹配
 本 skill 不重复定义各阶段清单。
 如需主动修复，先运行 doctor 查看报告，再按建议执行。
-如果 baseline_version 不匹配，建议运行 fiction-start 刷新底本。
-如果追踪文件缺失，重新跑 fiction-write 对应章节会自动补全。
+`doctor` 只检查脚本实际能读取的项目结构；它不会自动修复、刷新底本或补全追踪文件。缺失项必须由用户或相应 skill 明确处理。
 ---
 ### 使用示例
 
@@ -72,13 +72,13 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" do
   · 追踪/伏笔.md ✓
   · 追踪/时间线.md ✓
   · .story-system/MASTER_SETTING.json ✓
-  · 底本版本号一致 ✓
+  · 深度检查项按实际存在的底本/commit 文件报告
 
 ⚠️ 建议注意
   · 距上次审查已过 6 章（第 9 章后未审）
   · 追踪/上下文.md 建议归档（当前 50 条记录）
 
-无需处理。
+如无问题即可继续；未执行的深度检查不代表已验证。
 ```
 
 ```
@@ -87,9 +87,9 @@ python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${WORKSPACE_ROOT}" do
 体检报告（深度）
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ...
-❌ 问题：设定集/世界观.md 引用了一个未建档的配角"赵铁柱"
-  影响：后续查询角色赵铁柱时可能返回空结果
-  建议：运行 fiction-export characters 检查清单，或手动补卡
+❌ 问题：缺少第 5 章的 commit 或审查报告
+  影响：无法证明该章完成了对应的持久化步骤
+  建议：先确认正文事实，再单独运行 chapter-commit 或 fiction-review
 ...
 ```
 ---

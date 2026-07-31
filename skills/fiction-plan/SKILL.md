@@ -29,11 +29,11 @@ description: |
 ### Step 1：加载项目数据
 
 ```bash
+# SCRIPTS_DIR 由安装宿主指向本仓库或已安装的 scripts/ 目录。
 export PROJECT_ROOT="$(python -X utf8 "${SCRIPTS_DIR}/fiction.py" --project-root "${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" where)"
-cat "$PROJECT_ROOT/.novel/state.json"
-cat "$PROJECT_ROOT/大纲/总纲.md"
-GENRE="$(python -X utf8 -c "import json; s=json.load(open('${PROJECT_ROOT}/.novel/state.json',encoding='utf-8')); pi=s.get('project_info',{}) or s.get('project',{}); print(pi.get('genre',''))")"
 ```
+
+按需读取 `.novel/state.json` 和 `大纲/总纲.md`；不要依赖 shell 的 `cat` 或聊天记忆替代项目文件。题材从 `state.json.project.genre` 读取，旧项目再兼容 `project_info`。
 
 按需读取设定集。
 
@@ -52,6 +52,7 @@ GENRE="$(python -X utf8 -c "import json; s=json.load(open('${PROJECT_ROOT}/.nove
 - 中段反转（必须有，确定无则写"无（理由）"）
 - 危机链至少 3 次递进
 - 卷末新钩子
+- 章节定位：推进/高压/训练/关系/呼吸/信息（可多选，但说明主次）
 ```
 
 输出文件：`大纲/第{卷号}卷/节拍表.md`
@@ -85,18 +86,20 @@ GENRE="$(python -X utf8 -c "import json; s=json.load(open('${PROJECT_ROOT}/.nove
 | 必须覆盖节点（≤4 个） | 建议 |
 | 本章禁区（≤5 条） | ✅ |
 
+每章同时写明目标字数和节点预算；预算总和应落在 `[目标字数, 目标字数×1.1]`。低压、关系或信息章可以没有显性爽点/反转，但必须保留读者继续阅读的具体理由。
+
 输出文件：`大纲/第{卷号}卷/详细大纲.md`
 
 ### Step 6：滚动批次管理
 
 - 第 1 批细纲（至少 5 章）在 fiction-start 前完成
 - 默认每 10 章一批
-- 写完一批后自动提示："第 X 章写完了。下 10 章的细纲还没做。要现在生成吗？"
+- 写完一批后只在完成报告中提示下一批细纲缺口，不自动开始生成或写正文
 - 用户也可主动：(fiction-plan 11-20)
 
 ### Step 7：同步底本
 
-每批章纲生成后，同步 Story System 底本：
+每批章纲生成后，如项目已初始化 Story System，再同步对应底本；未初始化时报告缺口，不伪造同步成功：
 ```bash
 # 底本同步由 AI agent 直接写入 .story-system/ JSON 文件完成
 ```

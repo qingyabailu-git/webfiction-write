@@ -12,6 +12,8 @@ description: |
 
 ## 执行流程
 
+> 脚本约定：下文的 `SCRIPTS_DIR` 由安装宿主指向本仓库或已安装的 `scripts/` 目录。脚本命令中的 `--project-root` 必须放在子命令之前。
+
 ### Phase 1：确认项目目录
 
 ```bash
@@ -28,7 +30,7 @@ export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 ```
 {项目根}/
 ├─ .novel/
-│   ├─ state.json            # 由后续步骤填充
+│   ├─ state.json            # 初始化时创建，可由后续步骤迁移
 │   ├─ idea_bank.json        # 由 fiction-conceive 填充
 │   └─ tmp/                  # 运行时临时文件
 │
@@ -44,6 +46,7 @@ export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 
 ```json
 {
+  "schema_version": 1,
   "project": {
     "book_name": "",
     "genre": "",
@@ -54,8 +57,6 @@ export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
   "progress": {
     "current_chapter": 0,
     "current_volume": 1,
-    "total_chapters": 0,
-    "total_volumes": 0,
     "writing_started": false
   },
   "versions": {
@@ -76,8 +77,7 @@ export PROJECT_ROOT="${CODEX_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 
 ## 参考
 
-详细目录结构约定见 `references/`（暂无，按上述硬编码）。
-nove-cover 在需要时单独调用，不在此处生成。
+项目骨架由 `scripts/fiction.py --project-root {项目根} init` 实际创建；它还会创建 `追踪/`、`审查报告/`、`拆文库/` 和 `.novel/active-book`。本 skill 不生成不存在的封面工具，也不代替 fiction-conceive 写设定内容。
 扫榜工具 fiction-scan 需要浏览器操作，详见该 skill。
 拆文工具 fiction-analyze 需要提供小说文本，详见该 skill。
 ---

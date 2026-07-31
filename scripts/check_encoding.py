@@ -27,6 +27,17 @@ def check_file(path):
     except UnicodeDecodeError as e:
         return False, "非 UTF-8 字节 (pos " + str(e.start) + "): " + str(e)
 
+    if "\ufffd" in text:
+        return False, "含 Unicode 替换字符: �"
+
+    controls = sorted({
+        ord(ch) for ch in text
+        if ord(ch) < 32 and ch not in "\r\n\t"
+    })
+    if controls:
+        codes = ", ".join("U+%04X" % code for code in controls[:5])
+        return False, "含不可见控制字符: " + codes
+
     # 检查典型乱码特征
     garbled_markers = ['锟斤拷', '锟斤', '缃戠粶', '鏂囧啓', '璺敱']
     for marker in garbled_markers:
